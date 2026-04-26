@@ -27,7 +27,11 @@ const dom = {
     rows: document.getElementById('guess-rows'),
     banner: document.getElementById('result-banner'),
     hardModeToggle: document.getElementById('hard-mode-toggle'),
-    modeLabelText: document.getElementById('mode-label-text')
+    modeLabelText: document.getElementById('mode-label-text'),
+    unlimitedToggle: document.getElementById('unlimited-mode-toggle'),
+    unlimitedLabelText: document.getElementById('unlimited-label-text'),
+    revealBtn: document.getElementById('reveal-btn'),
+    attemptsCounter: document.getElementById('attempts-counter')
 };
 
 function appendFactionText(parent, factionName) {
@@ -91,6 +95,11 @@ function initDots() {
 function updateDotsLabel() {
     const remaining = MAX_GUESSES - guesses.length;
     dom.dots.setAttribute('aria-label', `${remaining} attempt${remaining === 1 ? '' : 's'} remaining`);
+    dom.attemptsCounter.textContent = `${guesses.length} attempt${guesses.length === 1 ? '' : 's'}`;
+}
+
+function isUnlimited() {
+    return dom.unlimitedToggle.checked;
 }
 
 function newGame() {
@@ -107,6 +116,7 @@ function newGame() {
     dom.banner.style.backgroundImage = 'none';
     dom.guessBtn.disabled = false;
     dom.input.disabled = false;
+    dom.revealBtn.disabled = false;
     dom.input.focus();
 }
 
@@ -184,8 +194,13 @@ function makeGuess() {
         showResult(true);
     } else {
         if (dot) dot.className = 'dot used';
-        if (guesses.length >= MAX_GUESSES) showResult(false);
+        if (!isUnlimited() && guesses.length >= MAX_GUESSES) showResult(false);
     }
+}
+
+function revealAnswer() {
+    if (gameOver) return;
+    showResult(false, 'reveal');
 }
 
 function factionPlaceholder() {
@@ -276,17 +291,18 @@ function renderRow(robot) {
     dom.rows.prepend(row);
 }
 
-function showResult(won) {
+function showResult(won, reason) {
     gameOver = true;
     dom.guessBtn.disabled = true;
     dom.input.disabled = true;
+    dom.revealBtn.disabled = true;
 
     dom.banner.className = won ? 'win' : 'lose';
     dom.banner.replaceChildren();
 
     const label = document.createElement('div');
     label.className = 'result-label';
-    label.textContent = won ? 'Correct!' : 'Game Over';
+    label.textContent = won ? 'Correct!' : (reason === 'reveal' ? 'Revealed' : 'Game Over');
 
     const nameEl = document.createElement('div');
     nameEl.className = 'answer-name';
@@ -363,11 +379,18 @@ dom.input.addEventListener('keydown', (e) => {
 
 dom.guessBtn.addEventListener('click', makeGuess);
 dom.newGameBtn.addEventListener('click', newGame);
+dom.revealBtn.addEventListener('click', revealAnswer);
 
 dom.hardModeToggle.addEventListener('change', () => {
     const isHard = dom.hardModeToggle.checked;
     document.body.classList.toggle('hard-mode', isHard);
     dom.modeLabelText.textContent = isHard ? 'Hard' : 'Easy';
+});
+
+dom.unlimitedToggle.addEventListener('change', () => {
+    const on = dom.unlimitedToggle.checked;
+    document.body.classList.toggle('unlimited-mode', on);
+    dom.unlimitedLabelText.textContent = on ? 'Unlimited' : 'Limited';
 });
 
 dom.searchWrap.addEventListener('focusout', (e) => {
@@ -399,10 +422,12 @@ function showFatalError(message) {
     dom.banner.style.display = 'flex';
     dom.guessBtn.disabled = true;
     dom.input.disabled = true;
+    dom.revealBtn.disabled = true;
 }
 
 dom.input.disabled = true;
 dom.guessBtn.disabled = true;
+dom.revealBtn.disabled = true;
 showLoading('Loading robots...');
 
 fetch('robots.json')

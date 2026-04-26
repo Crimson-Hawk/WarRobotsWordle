@@ -34,6 +34,7 @@
   <div class="meta-bar">
     <span>Attempts</span>
     <div class="attempts-dots" id="dots" role="img" aria-label="6 attempts remaining"></div>
+    <span id="attempts-counter" aria-live="polite">0</span>
   </div>
   <div id="result-banner" role="status" aria-live="polite" aria-atomic="true"></div>
   <div class="input-area">
@@ -44,9 +45,14 @@
     </div>
     <button id="guess-btn">Guess</button>
     <button id="new-game-btn">New</button>
+    <button id="reveal-btn" title="Reveal the answer (counts as a loss)">Reveal</button>
     <label class="mode-toggle" title="Hard Mode hides the Tier column">
       <input type="checkbox" id="hard-mode-toggle">
       <span class="mode-label" id="mode-label-text">Easy</span>
+    </label>
+    <label class="mode-toggle" title="Unlimited Mode removes the 6-attempt limit">
+      <input type="checkbox" id="unlimited-mode-toggle">
+      <span class="mode-label" id="unlimited-label-text">Limited</span>
     </label>
   </div>
   <div class="grid-container">
