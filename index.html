@@ -33,13 +33,14 @@
   </header>
   <div class="meta-bar">
     <span>Attempts</span>
-    <div class="attempts-dots" id="dots"></div>
+    <div class="attempts-dots" id="dots" role="img" aria-label="6 attempts remaining"></div>
   </div>
-  <div id="result-banner"></div>
+  <div id="result-banner" role="status" aria-live="polite" aria-atomic="true"></div>
   <div class="input-area">
     <div id="search-wrap">
-      <input type="text" id="robot-input" placeholder="Type robot name..." autocomplete="off" spellcheck="false">
-      <div id="autocomplete"></div>
+      <input type="text" id="robot-input" aria-label="Robot name" placeholder="Type robot name..." autocomplete="off" spellcheck="false"
+             role="combobox" aria-autocomplete="list" aria-controls="autocomplete" aria-expanded="false">
+      <div id="autocomplete" role="listbox" aria-label="Robot suggestions"></div>
     </div>
     <button id="guess-btn">Guess</button>
     <button id="new-game-btn">New</button>

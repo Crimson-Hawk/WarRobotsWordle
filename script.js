@@ -1479,11 +1479,14 @@ let acIndex = -1;
 const dom = {
     input: document.getElementById('robot-input'),
     autocomplete: document.getElementById('autocomplete'),
+    searchWrap: document.getElementById('search-wrap'),
     guessBtn: document.getElementById('guess-btn'),
     newGameBtn: document.getElementById('new-game-btn'),
     dots: document.getElementById('dots'),
     rows: document.getElementById('guess-rows'),
-    banner: document.getElementById('result-banner')
+    banner: document.getElementById('result-banner'),
+    hardModeToggle: document.getElementById('hard-mode-toggle'),
+    modeLabelText: document.getElementById('mode-label-text')
 };
 
 function appendFactionText(parent, factionName) {
@@ -1541,6 +1544,12 @@ function initDots() {
         fragment.appendChild(d);
     }
     dom.dots.appendChild(fragment);
+    updateDotsLabel();
+}
+
+function updateDotsLabel() {
+    const remaining = MAX_GUESSES - guesses.length;
+    dom.dots.setAttribute('aria-label', `${remaining} attempt${remaining === 1 ? '' : 's'} remaining`);
 }
 
 function newGame() {
@@ -1550,7 +1559,7 @@ function newGame() {
     initDots();
     dom.rows.innerHTML = '';
     dom.input.value = '';
-    dom.autocomplete.innerHTML = '';
+    closeAutocomplete();
     dom.banner.className = '';
     dom.banner.style.display = 'none';
     dom.banner.innerHTML = '';
@@ -1566,22 +1575,40 @@ function getFilteredRobots(query) {
     return ROBOTS.filter(r => r.name.toLowerCase().includes(q));
 }
 
+function closeAutocomplete() {
+    dom.autocomplete.innerHTML = '';
+    dom.input.setAttribute('aria-expanded', 'false');
+    dom.input.removeAttribute('aria-activedescendant');
+    acIndex = -1;
+}
+
 function renderAutocomplete(query) {
     const matches = getFilteredRobots(query);
     dom.autocomplete.innerHTML = '';
-    if (!matches.length || !query) return;
+    if (!matches.length || !query) {
+        dom.input.setAttribute('aria-expanded', 'false');
+        dom.input.removeAttribute('aria-activedescendant');
+        acIndex = -1;
+        return;
+    }
 
     const usedNames = new Set(guesses.map(g => g.name));
     const fragment = document.createDocumentFragment();
-    matches.forEach(r => {
+    matches.forEach((r, i) => {
         const used = usedNames.has(r.name);
         const item = document.createElement('div');
         item.className = used ? 'ac-item used' : 'ac-item';
+        item.id = `ac-opt-${i}`;
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', 'false');
+        if (used) item.setAttribute('aria-disabled', 'true');
         item.dataset.name = r.name;
         item.textContent = used ? `${r.name} ✓` : r.name;
         fragment.appendChild(item);
     });
     dom.autocomplete.appendChild(fragment);
+    dom.input.setAttribute('aria-expanded', 'true');
+    dom.input.removeAttribute('aria-activedescendant');
     acIndex = -1;
 }
 
@@ -1607,7 +1634,8 @@ function makeGuess() {
     guesses.push(robot);
     renderRow(robot);
     dom.input.value = '';
-    dom.autocomplete.innerHTML = '';
+    closeAutocomplete();
+    updateDotsLabel();
 
     const dot = document.getElementById(`dot-${guesses.length - 1}`);
     if (robot.name === target.name) {
@@ -1686,9 +1714,18 @@ function renderRow(robot) {
             cell.appendChild(span);
         } else if (check.type === 'tier') {
             const span = document.createElement('span');
-            const hint = !check.correct ? (robot.tier > target.tier ? ' ▼' : ' ▲') : '';
-            span.textContent = `T${robot.tier}${hint}`;
+            span.textContent = `T${robot.tier}`;
             cell.appendChild(span);
+            if (!check.correct) {
+                const arrow = document.createElement('span');
+                arrow.setAttribute('aria-hidden', 'true');
+                arrow.textContent = robot.tier > target.tier ? ' ▼' : ' ▲';
+                cell.appendChild(arrow);
+                const sr = document.createElement('span');
+                sr.className = 'sr-only';
+                sr.textContent = robot.tier > target.tier ? 'answer tier is lower' : 'answer tier is higher';
+                cell.appendChild(sr);
+            }
         } else {
             cell.textContent = check.value;
         }
@@ -1741,6 +1778,7 @@ function showResult(won) {
 
     dom.banner.style.display = 'flex';
     dom.banner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    dom.newGameBtn.focus();
 }
 
 dom.input.addEventListener('input', (e) => renderAutocomplete(e.target.value));
@@ -1750,46 +1788,50 @@ dom.autocomplete.addEventListener('mousedown', (e) => {
     if (!item) return;
     e.preventDefault();
     dom.input.value = item.dataset.name;
-    dom.autocomplete.innerHTML = '';
+    closeAutocomplete();
 });
+
+function setActiveOption(items, idx) {
+    acIndex = idx;
+    items.forEach((it, i) => {
+        const active = i === idx;
+        it.classList.toggle('selected', active);
+        it.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    dom.input.value = items[idx].dataset.name;
+    dom.input.setAttribute('aria-activedescendant', items[idx].id);
+}
 
 dom.input.addEventListener('keydown', (e) => {
     const items = dom.autocomplete.querySelectorAll('.ac-item:not(.used)');
     if (e.key === 'ArrowDown') {
         if (!items.length) return;
-        acIndex = (acIndex + 1) % items.length;
-        items.forEach((it, i) => it.classList.toggle('selected', i === acIndex));
-        dom.input.value = items[acIndex].dataset.name;
+        setActiveOption(items, (acIndex + 1) % items.length);
         e.preventDefault();
     } else if (e.key === 'ArrowUp') {
         if (!items.length) return;
-        acIndex = acIndex <= 0 ? items.length - 1 : acIndex - 1;
-        items.forEach((it, i) => it.classList.toggle('selected', i === acIndex));
-        dom.input.value = items[acIndex].dataset.name;
+        setActiveOption(items, acIndex <= 0 ? items.length - 1 : acIndex - 1);
         e.preventDefault();
     } else if (e.key === 'Enter') {
-        dom.autocomplete.innerHTML = '';
+        closeAutocomplete();
         makeGuess();
     } else if (e.key === 'Escape') {
-        dom.autocomplete.innerHTML = '';
+        closeAutocomplete();
     }
 });
 
 dom.guessBtn.addEventListener('click', makeGuess);
 dom.newGameBtn.addEventListener('click', newGame);
 
-const hardModeToggle = document.getElementById('hard-mode-toggle');
-const modeLabelText = document.getElementById('mode-label-text');
-
-hardModeToggle.addEventListener('change', () => {
-    const isHard = hardModeToggle.checked;
+dom.hardModeToggle.addEventListener('change', () => {
+    const isHard = dom.hardModeToggle.checked;
     document.body.classList.toggle('hard-mode', isHard);
-    modeLabelText.textContent = isHard ? 'Hard' : 'Easy';
+    dom.modeLabelText.textContent = isHard ? 'Hard' : 'Easy';
 });
 
-document.addEventListener('click', (e) => {
-    if (!e.target.closest('#search-wrap')) {
-        dom.autocomplete.innerHTML = '';
+dom.searchWrap.addEventListener('focusout', (e) => {
+    if (!e.relatedTarget || !e.relatedTarget.closest('#search-wrap')) {
+        closeAutocomplete();
     }
 });
 
