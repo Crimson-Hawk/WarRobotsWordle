@@ -30,6 +30,8 @@ const dom = {
     modeLabelText: document.getElementById('mode-label-text'),
     unlimitedToggle: document.getElementById('unlimited-mode-toggle'),
     unlimitedLabelText: document.getElementById('unlimited-label-text'),
+    assistToggle: document.getElementById('assist-mode-toggle'),
+    assistLabelText: document.getElementById('assist-label-text'),
     revealBtn: document.getElementById('reveal-btn'),
     attemptsCounter: document.getElementById('attempts-counter')
 };
@@ -102,6 +104,40 @@ function isUnlimited() {
     return dom.unlimitedToggle.checked;
 }
 
+function isAssist() {
+    return dom.assistToggle.checked;
+}
+
+const HARDPOINT_KEYS = ['light', 'medium', 'heavy'];
+
+function isAssistCandidate(robot) {
+    const useTier = !document.body.classList.contains('hard-mode');
+    return guesses.every(g => {
+        if (useTier) {
+            if (g.tier === target.tier) {
+                if (robot.tier !== g.tier) return false;
+            } else if (g.tier > target.tier) {
+                if (robot.tier >= g.tier) return false;
+            } else {
+                if (robot.tier <= g.tier) return false;
+            }
+        }
+        if (g.faction === target.faction) {
+            if (robot.faction !== g.faction) return false;
+        } else if (robot.faction === g.faction) {
+            return false;
+        }
+        for (const k of HARDPOINT_KEYS) {
+            if (g.hardpoints[k] === target.hardpoints[k]) {
+                if (robot.hardpoints[k] !== g.hardpoints[k]) return false;
+            } else if (robot.hardpoints[k] === g.hardpoints[k]) {
+                return false;
+            }
+        }
+        return true;
+    });
+}
+
 function newGame() {
     guesses = [];
     gameOver = false;
@@ -123,7 +159,16 @@ function newGame() {
 function getFilteredRobots(query) {
     const q = query.toLowerCase().trim();
     if (!q) return [];
-    return ROBOTS.filter(r => r.name.toLowerCase().includes(q));
+    const usedNames = new Set(guesses.map(g => g.name));
+    const assist = isAssist() && guesses.length > 0;
+    return ROBOTS.filter(r => {
+        if (!r.name.toLowerCase().includes(q)) return false;
+        if (assist) {
+            if (usedNames.has(r.name)) return false;
+            if (!isAssistCandidate(r)) return false;
+        }
+        return true;
+    });
 }
 
 function closeAutocomplete() {
@@ -385,12 +430,20 @@ dom.hardModeToggle.addEventListener('change', () => {
     const isHard = dom.hardModeToggle.checked;
     document.body.classList.toggle('hard-mode', isHard);
     dom.modeLabelText.textContent = isHard ? 'Hard' : 'Easy';
+    if (isAssist() && dom.input.value) renderAutocomplete(dom.input.value);
 });
 
 dom.unlimitedToggle.addEventListener('change', () => {
     const on = dom.unlimitedToggle.checked;
     document.body.classList.toggle('unlimited-mode', on);
     dom.unlimitedLabelText.textContent = on ? 'Unlimited' : 'Limited';
+});
+
+dom.assistToggle.addEventListener('change', () => {
+    const on = dom.assistToggle.checked;
+    document.body.classList.toggle('assist-mode', on);
+    dom.assistLabelText.textContent = on ? 'Assist' : 'No Assist';
+    if (dom.input.value) renderAutocomplete(dom.input.value);
 });
 
 dom.searchWrap.addEventListener('focusout', (e) => {
