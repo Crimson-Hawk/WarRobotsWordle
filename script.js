@@ -1486,9 +1486,49 @@ const dom = {
     banner: document.getElementById('result-banner')
 };
 
+function appendFactionText(parent, factionName) {
+    if (!factionName) {
+        parent.appendChild(document.createTextNode('—'));
+        return;
+    }
+    const parts = factionName.split('<br>');
+    parts.forEach((part, i) => {
+        if (i > 0) parent.appendChild(document.createElement('br'));
+        parent.appendChild(document.createTextNode(part));
+    });
+}
+
+function safeBgUrl(url) {
+    return `url("${encodeURI(url).replace(/"/g, '%22')}")`;
+}
+
+function safeImg(src, alt, cls, onFail) {
+    const img = document.createElement('img');
+    img.className = cls;
+    img.alt = alt;
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.addEventListener('error', () => {
+        const replacement = onFail && onFail();
+        if (replacement) img.replaceWith(replacement);
+        else img.remove();
+    }, { once: true });
+    img.src = src;
+    return img;
+}
+
+function preloadImage(src, onLoad, onError) {
+    if (!src) { onError && onError(); return; }
+    const img = new Image();
+    img.addEventListener('load', () => onLoad && onLoad(src), { once: true });
+    img.addEventListener('error', () => onError && onError(), { once: true });
+    img.src = src;
+}
+
 function pickTarget() {
     const valid = ROBOTS.filter(r => r.faction);
     target = valid[Math.floor(Math.random() * valid.length)];
+    if (target.image) preloadImage(target.image);
 }
 
 function initDots() {
@@ -1528,35 +1568,44 @@ function getFilteredRobots(query) {
 
 function renderAutocomplete(query) {
     const matches = getFilteredRobots(query);
-    if (!matches.length || !query) {
-        dom.autocomplete.innerHTML = '';
-        return;
-    }
+    dom.autocomplete.innerHTML = '';
+    if (!matches.length || !query) return;
 
-    dom.autocomplete.innerHTML = matches.map((r) => {
-        const used = guesses.some(g => g.name === r.name);
-        return `<div class="ac-item${used ? ' used' : ''}" data-name="${r.name}">${r.name}${used ? ' ✓' : ''}</div>`;
-    }).join('');
-
-    dom.autocomplete.querySelectorAll('.ac-item:not(.used)').forEach(item => {
-        item.addEventListener('mousedown', (e) => {
-            e.preventDefault();
-            dom.input.value = item.dataset.name;
-            dom.autocomplete.innerHTML = '';
-        });
+    const usedNames = new Set(guesses.map(g => g.name));
+    const fragment = document.createDocumentFragment();
+    matches.forEach(r => {
+        const used = usedNames.has(r.name);
+        const item = document.createElement('div');
+        item.className = used ? 'ac-item used' : 'ac-item';
+        item.dataset.name = r.name;
+        item.textContent = used ? `${r.name} ✓` : r.name;
+        fragment.appendChild(item);
     });
+    dom.autocomplete.appendChild(fragment);
     acIndex = -1;
 }
+
+function flashInputError() {
+    dom.input.classList.remove('shake');
+    void dom.input.offsetWidth;
+    dom.input.classList.add('shake');
+}
+
+dom.input.addEventListener('animationend', () => dom.input.classList.remove('shake'));
 
 function makeGuess() {
     if (gameOver) return;
     const name = dom.input.value.trim();
+    if (!name) return;
     const robot = ROBOTS.find(r => r.name.toLowerCase() === name.toLowerCase());
 
-    if (!robot || guesses.some(g => g.name === robot.name)) return;
+    if (!robot || guesses.some(g => g.name === robot.name)) {
+        flashInputError();
+        return;
+    }
 
     guesses.push(robot);
-    renderRow(robot, guesses.length - 1);
+    renderRow(robot);
     dom.input.value = '';
     dom.autocomplete.innerHTML = '';
 
@@ -1570,14 +1619,45 @@ function makeGuess() {
     }
 }
 
-function factionIconHTML(factionName) {
+function factionPlaceholder() {
+    const span = document.createElement('span');
+    span.className = 'faction-icon-placeholder';
+    span.textContent = FACTION_ICONS['_default'];
+    return span;
+}
+
+function factionIconElement(factionName) {
     const url = FACTION_ICONS[factionName];
-    const fallback = FACTION_ICONS['_default'];
-    if (url) {
-        return `<img class="faction-icon" src="${url}" alt="${factionName}" 
-      onerror="this.outerHTML='<span class=\\'faction-icon-placeholder\\'>${fallback}</span>'">`;
+    if (!url) return factionPlaceholder();
+    return safeImg(url, factionName ? factionName.replace(/<br>/g, ' ') : '', 'faction-icon', factionPlaceholder);
+}
+
+function buildNameCell(cell, robot) {
+    const placeholder = document.createElement('div');
+    placeholder.className = 'robot-placeholder';
+    placeholder.textContent = '🤖';
+
+    if (robot.icon) {
+        const img = safeImg(robot.icon, robot.name, 'robot-icon', () => {
+            const fallback = placeholder.cloneNode(true);
+            return fallback;
+        });
+        cell.appendChild(img);
+        preloadImage(robot.icon, (src) => {
+            cell.classList.add('has-bg');
+            cell.style.backgroundImage = `linear-gradient(rgba(0,0,0,0.15), rgba(0,0,0,0.15)), ${safeBgUrl(src)}`;
+            cell.style.backgroundSize = 'cover';
+            cell.style.backgroundPosition = 'center';
+            cell.style.backgroundBlendMode = 'multiply';
+        });
+    } else {
+        cell.appendChild(placeholder);
     }
-    return `<span class="faction-icon-placeholder">${fallback}</span>`;
+
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = robot.name;
+    cell.appendChild(document.createTextNode(' '));
+    cell.appendChild(nameSpan);
 }
 
 function renderRow(robot) {
@@ -1585,9 +1665,9 @@ function renderRow(robot) {
     row.className = 'guess-row';
 
     const checks = [
-        { type: 'name', value: robot.name, correct: robot.name === target.name },
-        { type: 'tier', value: robot.tier, correct: robot.tier === target.tier },
-        { type: 'faction', value: robot.faction, correct: robot.faction === target.faction },
+        { type: 'name', correct: robot.name === target.name },
+        { type: 'tier', correct: robot.tier === target.tier },
+        { type: 'faction', correct: robot.faction === target.faction },
         { type: 'light', value: robot.hardpoints.light, correct: robot.hardpoints.light === target.hardpoints.light },
         { type: 'medium', value: robot.hardpoints.medium, correct: robot.hardpoints.medium === target.hardpoints.medium },
         { type: 'heavy', value: robot.hardpoints.heavy, correct: robot.hardpoints.heavy === target.hardpoints.heavy }
@@ -1598,21 +1678,17 @@ function renderRow(robot) {
         cell.className = `cell ${check.type}-cell ${check.correct ? 'correct' : 'wrong'}`;
 
         if (check.type === 'name') {
-            if (robot.icon) {
-                cell.innerHTML = `
-          <img src="${robot.icon}" alt="${robot.name}" class="robot-icon" onerror="this.style.display='none'"> <span>${robot.name}</span>`;
-                cell.style.backgroundImage = `linear-gradient(rgba(0,0,0,0.15), rgba(0,0,0,0.15)), url('${robot.icon}')`;
-                cell.style.backgroundSize = 'cover';
-                cell.style.backgroundPosition = 'center';
-                cell.style.backgroundBlendMode = 'multiply';
-            } else {
-                cell.innerHTML = `<div class="robot-placeholder">🤖</div> <span>${robot.name}</span>`;
-            }
+            buildNameCell(cell, robot);
         } else if (check.type === 'faction') {
-            cell.innerHTML = `${factionIconHTML(robot.faction)}<span>${robot.faction || '—'}</span>`;
+            cell.appendChild(factionIconElement(robot.faction));
+            const span = document.createElement('span');
+            appendFactionText(span, robot.faction);
+            cell.appendChild(span);
         } else if (check.type === 'tier') {
+            const span = document.createElement('span');
             const hint = !check.correct ? (robot.tier > target.tier ? ' ▼' : ' ▲') : '';
-            cell.innerHTML = `<span>T${check.value}${hint}</span>`;
+            span.textContent = `T${robot.tier}${hint}`;
+            cell.appendChild(span);
         } else {
             cell.textContent = check.value;
         }
@@ -1628,22 +1704,40 @@ function showResult(won) {
     dom.input.disabled = true;
 
     dom.banner.className = won ? 'win' : 'lose';
+    dom.banner.replaceChildren();
 
-    if (target.image) {
-        Object.assign(dom.banner.style, {
-            backgroundImage: `linear-gradient(rgba(0,0,0,0.15), rgba(0,0,0,0.15)), url('${target.image}')`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-            backgroundRepeat: 'no-repeat',
-            backgroundBlendMode: 'overlay'
-        });
+    const label = document.createElement('div');
+    label.className = 'result-label';
+    label.textContent = won ? 'Correct!' : 'Game Over';
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'answer-name';
+    nameEl.textContent = target.name;
+
+    const sub = document.createElement('div');
+    sub.className = 'sub';
+    if (won) {
+        sub.textContent = `Identified in ${guesses.length} / ${MAX_GUESSES} attempts`;
+    } else {
+        appendFactionText(sub, target.faction);
+        sub.appendChild(document.createTextNode(
+            ` · L${target.hardpoints.light} M${target.hardpoints.medium} H${target.hardpoints.heavy}`
+        ));
     }
 
-    dom.banner.innerHTML = `
-    <div class="result-label">${won ? 'Correct!' : 'Game Over'}</div>
-    <div class="answer-name">${target.name}</div>
-    <div class="sub">${won ? `Identified in ${guesses.length} / ${MAX_GUESSES} attempts` : `${target.faction} · L${target.hardpoints.light} M${target.hardpoints.medium} H${target.hardpoints.heavy}`}</div>
-  `;
+    dom.banner.append(label, nameEl, sub);
+
+    if (target.image) {
+        preloadImage(target.image, (src) => {
+            Object.assign(dom.banner.style, {
+                backgroundImage: `linear-gradient(rgba(0,0,0,0.15), rgba(0,0,0,0.15)), ${safeBgUrl(src)}`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+                backgroundRepeat: 'no-repeat',
+                backgroundBlendMode: 'overlay'
+            });
+        });
+    }
 
     dom.banner.style.display = 'flex';
     dom.banner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -1651,17 +1745,27 @@ function showResult(won) {
 
 dom.input.addEventListener('input', (e) => renderAutocomplete(e.target.value));
 
+dom.autocomplete.addEventListener('mousedown', (e) => {
+    const item = e.target.closest('.ac-item:not(.used)');
+    if (!item) return;
+    e.preventDefault();
+    dom.input.value = item.dataset.name;
+    dom.autocomplete.innerHTML = '';
+});
+
 dom.input.addEventListener('keydown', (e) => {
     const items = dom.autocomplete.querySelectorAll('.ac-item:not(.used)');
     if (e.key === 'ArrowDown') {
-        acIndex = Math.min(acIndex + 1, items.length - 1);
+        if (!items.length) return;
+        acIndex = (acIndex + 1) % items.length;
         items.forEach((it, i) => it.classList.toggle('selected', i === acIndex));
-        if (items[acIndex]) dom.input.value = items[acIndex].dataset.name;
+        dom.input.value = items[acIndex].dataset.name;
         e.preventDefault();
     } else if (e.key === 'ArrowUp') {
-        acIndex = Math.max(acIndex - 1, 0);
+        if (!items.length) return;
+        acIndex = acIndex <= 0 ? items.length - 1 : acIndex - 1;
         items.forEach((it, i) => it.classList.toggle('selected', i === acIndex));
-        if (items[acIndex]) dom.input.value = items[acIndex].dataset.name;
+        dom.input.value = items[acIndex].dataset.name;
         e.preventDefault();
     } else if (e.key === 'Enter') {
         dom.autocomplete.innerHTML = '';

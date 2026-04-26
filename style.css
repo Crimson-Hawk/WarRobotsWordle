@@ -88,6 +88,17 @@ header p {
     box-shadow: 0 0 8px rgba(255, 204, 0, 0.2);
 }
 
+#robot-input.shake {
+    animation: shake 0.35s ease;
+    border-color: var(--red);
+}
+
+@keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-6px); }
+    40%, 80% { transform: translateX(6px); }
+}
+
 #autocomplete {
     position: absolute;
     top: calc(100% + 4px);
@@ -185,19 +196,6 @@ header p {
     overflow: hidden;
 }
 
-/* Robot background image */
-#grid-bg {
-    position: absolute;
-    inset: 0;
-    background-size: cover;
-    background-position: center top;
-    background-repeat: no-repeat;
-    opacity: 0.13;
-    pointer-events: none;
-    transition: background-image 0.4s ease;
-    z-index: 0;
-}
-
 .grid-header {
     position: relative;
     z-index: 1;
@@ -259,8 +257,6 @@ header p {
     text-align: center;
     border: 1px solid transparent;
     transition: all 0.3s ease;
-    backdrop-filter: blur(2px);
-    -webkit-backdrop-filter: blur(2px);
 }
 
 .cell.name-cell {
@@ -272,6 +268,8 @@ header p {
     font-size: 0.82rem;
     font-weight: bold;
     color: #fff;
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
 }
 
 .cell.name-cell img {
@@ -281,6 +279,10 @@ header p {
     border-radius: 4px;
     flex-shrink: 0;
     background: var(--border);
+}
+
+img {
+    background-color: #1a1a1a;
 }
 
 .robot-placeholder {
@@ -358,7 +360,6 @@ header p {
 #result-banner {
     width: 100%;
     max-width: 1000px;
-    min-height: 400px;
     margin-bottom: 16px;
     border-radius: 8px;
     padding: 20px 24px;
@@ -371,14 +372,18 @@ header p {
     animation: rowIn 0.4s ease;
 }
 
-#result-banner.win {
+#result-banner.win,
+#result-banner.lose {
     display: flex;
+    min-height: 400px;
+}
+
+#result-banner.win {
     background: linear-gradient(135deg, #0d2b1a, #162d1e);
     border: 1px solid var(--green);
 }
 
 #result-banner.lose {
-    display: flex;
     background: linear-gradient(135deg, #1e0d0d, #2a1010);
     border: 1px solid var(--red);
 }
