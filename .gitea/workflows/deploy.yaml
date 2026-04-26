@@ -1,0 +1,72 @@
+name: Deploy to Production
+on:
+  push:
+    branches:
+      - master
+
+jobs:
+  # Job 0: Scan for leaked secrets before deploying
+  scan_secrets:
+    name: Secret Scan
+    runs-on: ubuntu-latest-arm64
+    container:
+      image: zricethezav/gitleaks:latest
+    steps:
+      - name: Clone repository
+        run: |
+          apk add --no-cache git
+          git clone $GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git repo
+      - name: Gitleaks scan
+        run: gitleaks detect --source ./repo --verbose
+
+  # Job 1: Deploy the latest code to production
+  deploy_production:
+    name: Deploy to Production
+    needs: scan_secrets
+    runs-on: ubuntu-latest-arm64
+    container:
+      image: python:3.10-alpine
+    steps:
+      - name: SSH to server and update production
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: crimsonnet.org
+          username: ${{ secrets.SSH_USERNAME }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22
+          script: |
+            echo "--- Deploying to Production ---"
+            cd /etc/nginx/web/WarRobotsWordle
+            git fetch origin
+            git reset --hard origin/master
+            git clean -fdx
+            echo "Production deployment complete."
+
+  # Job 2: Smoke test the live site
+  smoke_test_production:
+    name: Smoke Test Production
+    needs: deploy_production
+    runs-on: ubuntu-latest-arm64
+    container:
+      image: alpine/curl:latest
+    steps:
+      - name: Check that production endpoints are live
+        run: |
+          echo "--- Running smoke tests against production ---"
+          BASE="https://wwrdle.games.crimsonnet.org"
+
+          echo "Checking homepage..."
+          curl -sS --fail "$BASE/" > /dev/null
+
+          echo "Checking script.js..."
+          curl -sS --fail "$BASE/script.js" > /dev/null
+
+          echo "Checking style.css..."
+          curl -sS --fail "$BASE/style.css" > /dev/null
+
+          echo "Checking robots.json parses as JSON..."
+          apk add --no-cache jq
+          curl -sS --fail "$BASE/robots.json" -o /tmp/robots.json
+          jq -e 'length > 0' /tmp/robots.json > /dev/null
+
+          echo "Production smoke tests passed!"
